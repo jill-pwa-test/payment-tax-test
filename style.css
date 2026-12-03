@@ -306,5 +306,3 @@ form label:has(>input:is([type="date"],[type="month"],[type="datetime-local"])){
 
 .restore-latest-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 #restoreLatestDialogV229[hidden]{display:none!important}
-
-#installmentDetails .data-row.installment-payment-row-v2210{background-color:#E7EDF4}
