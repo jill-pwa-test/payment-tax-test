@@ -308,3 +308,25 @@ form label:has(>input:is([type="date"],[type="month"],[type="datetime-local"])){
 #restoreLatestDialogV229[hidden]{display:none!important}
 
 #installmentDetails .data-row.installment-payment-row-v2210{background-color:#E7EDF4}
+
+/* V2.2.11 report preview only */
+body.pdf-preview-open-v2211{overflow:hidden}
+body.pdf-preview-open-v2211 > header,body.pdf-preview-open-v2211 > main,body.pdf-preview-open-v2211 > footer{visibility:hidden}
+#pdfPreviewV2211:not([hidden]){position:fixed;inset:0;z-index:1000;overflow:auto;background:#f9f7fb;overscroll-behavior:contain}
+.pdf-toolbar-v2211{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;background:#e8dff0;padding:12px;padding-top:max(12px,env(safe-area-inset-top))}
+#pdfErrorV2211:empty{display:none}
+#pdfReportV2211{background:white;color:#000;padding:20px;font-family:sans-serif;overflow-wrap:anywhere}
+#pdfReportV2211 table{width:100%;border-collapse:collapse}
+#pdfReportV2211 td,#pdfReportV2211 th{text-align:left}
+#pdfReportV2211.pdf-history-v2211 td,#pdfReportV2211.pdf-history-v2211 th{border-bottom:1px solid #ddd;padding:9px}
+#pdfReportV2211.pdf-all-v2211{font:14px sans-serif}
+#pdfReportV2211.pdf-all-v2211 td,#pdfReportV2211.pdf-all-v2211 th{border:1px solid #aaa;padding:7px}
+@media screen and (max-width:580px){#pdfReportV2211{overflow-x:auto}#pdfReportV2211 table{min-width:420px}}
+@media print{
+ body.pdf-preview-open-v2211{overflow:visible!important;background:white!important}
+ body.pdf-preview-open-v2211 > :not(#pdfPreviewV2211){display:none!important}
+ #pdfPreviewV2211:not([hidden]){position:static!important;overflow:visible!important;background:white!important}
+ .pdf-toolbar-v2211,#pdfErrorV2211{display:none!important}
+ #pdfReportV2211{overflow:visible!important;padding:20px}
+ #pdfReportV2211 tr{break-inside:avoid}
+}

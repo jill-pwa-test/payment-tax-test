@@ -182,7 +182,26 @@ async function renderHistory(plans,inst,tax,ip,tp){const cards=await all('cards'
  for(const r of refunds){const original=txs.find(t=>t.id===r.transactionId||t.id===r.cardTransactionId);rows.push({category:'card',date:r.refundedAt||r.date||'',name:cardById.get(original?.cardId)?.name||'信用卡',type:'退款',amount:r.amountCents||0,note:r.note||'',status:'已記錄',id:r.id})}
  const cat=$('historyCategory').value,q=$('historySearch').value.trim().toLocaleLowerCase('zh-TW');historyRows=rows.filter(r=>(cat==='all'||cat===r.category)&&[r.date,r.name,r.note,r.type,r.status].join(' ').toLocaleLowerCase('zh-TW').includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));const root=$('historyList');root.replaceChildren();for(const r of historyRows){const line=element('article',{class:'history-row'}),left=element('div');left.append(element('strong',{text:`${r.date}｜${r.name}｜${r.type}`}),textNode('small',`${r.status}${r.note?'｜'+r.note:''}`));line.append(left,element('strong',{class:'history-money',text:money(r.amount/100)}));root.append(line)}if(!historyRows.length)root.append(textNode('p','沒有符合條件的交易紀錄。','hint'))}
 function exportHistoryCsv(){const lines=[['日期','類別','名稱','交易類型','金額(元)','狀態','備註'],...historyRows.map(r=>[r.date,r.category,r.name,r.type,String(Math.round(r.amount/100)),r.status,r.note])];const csv='\ufeff'+lines.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='V2.2-交易歷史.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-function printHistory(){const rows=historyRows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.type)}</td><td>${money(r.amount/100)}</td><td>${escapeHtml(r.status)}</td></tr>`).join('');const w=window.open('','_blank');if(!w){message('瀏覽器封鎖了列印視窗，請允許彈出視窗');return}w.document.write(`<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>V2.2 交易歷史</title><style>body{font-family:sans-serif;padding:20px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:9px;text-align:left}</style><h2>付款與消費歷史</h2><table><tr><th>日期</th><th>名稱</th><th>類型</th><th>金額</th><th>狀態</th></tr>${rows}</table></html>`);w.document.close();w.focus();w.print()}
+// V2.2.11: in-app report preview; no navigation or data writes.
+let pdfPreviewTriggerV2211=null;
+function openPdfPreviewV2211(content,kind,trigger){
+ const preview=$('pdfPreviewV2211'),report=$('pdfReportV2211');
+ pdfPreviewTriggerV2211=trigger||document.activeElement;
+ report.replaceChildren(content);report.className=kind;
+ preview.hidden=false;document.body.classList.add('pdf-preview-open-v2211');
+ $('pdfBackV2211').focus({preventScroll:true});
+}
+function closePdfPreviewV2211(){
+ $('pdfPreviewV2211').hidden=true;document.body.classList.remove('pdf-preview-open-v2211');
+ $('pdfReportV2211').replaceChildren();pdfPreviewTriggerV2211?.focus({preventScroll:true});pdfPreviewTriggerV2211=null;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+ $('pdfBackV2211').addEventListener('click',closePdfPreviewV2211);
+ $('pdfPrintV2211').addEventListener('click',()=>{try{window.print()}catch(e){$('pdfErrorV2211').textContent='無法開啟列印：'+e.message}});
+ $('pdfBackV2211').addEventListener('click',()=>{$('pdfErrorV2211').textContent=''});
+});
+function printHistory(){const rows=historyRows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.type)}</td><td>${money(r.amount/100)}</td><td>${escapeHtml(r.status)}</td></tr>`).join('');const report=document.createElement('div');report.innerHTML=`<h2>付款與消費歷史</h2><table><tr><th>日期</th><th>名稱</th><th>類型</th><th>金額</th><th>狀態</th></tr>${rows}</table>`;openPdfPreviewV2211(report,'pdf-history-v2211')}
+
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 // HIST-01 / INST-02 / CARD-03: atomic, audit-free state changes.
@@ -426,7 +445,7 @@ async function parseBackupV25(file){if(!file||file.size>500*1024*1024)throw Erro
  if(lower.endsWith('.json')){snap=JSON.parse(await file.text());if(snap?.format!==BACKUP_FORMAT_V229||snap.version!==BACKUP_VERSION_V229)throw Error('不支援舊版或不相容 JSON 備份');if(!Array.isArray(snap.attachments))throw Error('缺少附件清單');for(const a of snap.attachments){if(typeof a.id!=='string'||!Number.isSafeInteger(a.size)||a.size<0||!Number.isSafeInteger(a.crc32))throw Error('附件索引錯誤');const bytes=base64ToBytesV229(a.base64);if(bytes.length!==a.size||crc32(bytes)!==a.crc32)throw Error('附件校驗失敗：'+a.id);const {base64,...meta}=a;attachments.push({...meta,blob:new Blob([bytes],{type:a.type||'application/octet-stream'})})}}
  else if(lower.endsWith('.zip')){const files=zipRead(await file.arrayBuffer()),json=files.get('records.json');if(!json)throw Error('ZIP 缺少 records.json');snap=JSON.parse(decoder.decode(json));if(snap?.format!==BACKUP_FORMAT_V229||snap.version!==BACKUP_VERSION_V229)throw Error('不支援舊版或不相容 ZIP 備份');if(!Array.isArray(snap.attachments))throw Error('缺少附件清單');for(const a of snap.attachments){if(typeof a.id!=='string'||!Number.isSafeInteger(a.size)||a.size<0||!Number.isSafeInteger(a.crc32))throw Error('附件索引錯誤');const bytes=files.get('attachments/'+a.id);if(!bytes||bytes.length!==a.size||crc32(bytes)!==a.crc32)throw Error('附件校驗失敗：'+a.id);attachments.push({...a,blob:new Blob([bytes],{type:a.type||'application/octet-stream'})})}if(files.size!==snap.attachments.length+1)throw Error('ZIP 包含非預期檔案')}
  else throw Error('僅接受 JSON 或 ZIP 完整備份');
- if(snap?.source!==BACKUP_SOURCE_V229||snap?.appVersion!==BACKUP_APP_VERSION_V229)throw Error('僅接受 V2.2.9 正式版產生的備份；測試版與其他版本不可匯入');
+ if(snap?.source!==BACKUP_SOURCE_V229||snap?.appVersion!==BACKUP_APP_VERSION_V229)throw Error('僅接受符合本系統備份格式及相容性條件的檔案。');
  if(snap.archiveOnly===true)throw Error('歷史封存安全副本不可作為完整還原檔');
  validateRelationsV229(snap,attachments);return {snap,attachments}}
 function confirmLatestBackupV229(file,snap){
@@ -449,19 +468,19 @@ function confirmLatestBackupV229(file,snap){
   check.addEventListener('change',onChange);go.addEventListener('click',onGo);cancel.addEventListener('click',onCancel);
  });
 }
-async function restoreFullV25(){const file=$('fullRestoreFile').files?.[0];try{if(!$('backupSavedV229')?.checked)throw Error('請先確認目前完整備份已保存，並勾選確認框');const {snap,attachments}=await parseBackupV25(file);if(!await confirmLatestBackupV229(file,snap))return;if(!confirm('最後確認：已保存目前完整備份，確定覆蓋所有正式資料？'))return;await new Promise((resolve,reject)=>{const tx=db.transaction(STORES,'readwrite');for(const store of STORES)tx.objectStore(store).clear();for(const store of STORES.filter(x=>x!=='attachments'))for(const row of snap.stores[store])tx.objectStore(store).put(row);for(const row of attachments)tx.objectStore('attachments').put(row);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||Error('寫入失敗'));tx.onabort=()=>reject(tx.error||Error('交易取消'))});resetBackupApprovalV229();await render();message('V2.2.9 正式資料完整還原成功，請逐項核對。')}catch(e){message('還原未執行或失敗：'+e.message)}}
+async function restoreFullV25(){const file=$('fullRestoreFile').files?.[0];try{if(!$('backupSavedV229')?.checked)throw Error('請先確認目前完整備份已保存，並勾選確認框');const {snap,attachments}=await parseBackupV25(file);if(!await confirmLatestBackupV229(file,snap))return;if(!confirm('最後確認：已保存目前完整備份，確定覆蓋所有正式資料？'))return;await new Promise((resolve,reject)=>{const tx=db.transaction(STORES,'readwrite');for(const store of STORES)tx.objectStore(store).clear();for(const store of STORES.filter(x=>x!=='attachments'))for(const row of snap.stores[store])tx.objectStore(store).put(row);for(const row of attachments)tx.objectStore('attachments').put(row);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||Error('寫入失敗'));tx.onabort=()=>reject(tx.error||Error('交易取消'))});resetBackupApprovalV229();await render();message('正式資料完整還原成功，請逐項核對。')}catch(e){message('還原未執行或失敗：'+e.message)}}
 async function exportAllCsvV25(){
  const rows=await reportTransactionsV226(),head=['日期','類別','名稱／期別','交易類型','金額（元）','核對狀態','備註'];
  const table=[head,...rows.map(r=>[r.date,r.category,r.name,r.type,(r.amount/100).toString(),r.status,r.note])];
  downloadBlobV25(new Blob(['\ufeff'+table.map(r=>r.map(csvEscapeV25).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'payment-tax-v229-付款與消費歷史-'+twDate()+'.csv');
 }
 async function printAllPdfV25(){
- const win=window.open('','_blank');if(!win)return message('請允許瀏覽器開啟報表視窗');
- const rows=await reportTransactionsV226();win.document.title='V2.2.10 付款與消費歷史';
- const style=win.document.createElement('style');style.textContent='body{font:14px sans-serif;padding:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #aaa;padding:7px;text-align:left}';win.document.head.append(style);
- win.document.body.append(textNode('h2','付款與消費歷史'));const printedAt=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());win.document.body.append(textNode('p','報表產生時間：'+printedAt));const table=win.document.createElement('table'),tr=win.document.createElement('tr');
+ const trigger=document.activeElement;
+ try{const rows=await reportTransactionsV226();const report=document.createElement('div');
+ report.append(textNode('h2','付款與消費歷史'));const printedAt=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());report.append(textNode('p','報表產生時間：'+printedAt));const table=document.createElement('table'),tr=document.createElement('tr');
  for(const x of ['日期','類別','名稱／期別','交易類型','金額','核對狀態','備註'])tr.append(textNode('th',x));table.append(tr);
- for(const r of rows){const tr=win.document.createElement('tr');for(const v of [r.date,r.category,r.name,r.type,money(r.amount/100),r.status,r.note])tr.append(textNode('td',String(v)));table.append(tr)}win.document.body.append(table);win.print();
+ for(const r of rows){const tr=document.createElement('tr');for(const v of [r.date,r.category,r.name,r.type,money(r.amount/100),r.status,r.note])tr.append(textNode('td',String(v)));table.append(tr)}report.append(table);openPdfPreviewV2211(report,'pdf-all-v2211',trigger);
+ }catch(e){message('報表產生失敗：'+e.message)}
 }
 async function reportTransactionsV226(){
  const [plans,inst,bills,ip,tp,cards,periods,txs,refunds]=await Promise.all(['installmentPlans','installments','taxBills','installmentPayments','taxPayments','cards','cardPeriods','cardTransactions','cardRefunds'].map(all));
